@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: http: data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>网页媒体嗅探</title>
+  <link rel="stylesheet" href="../kit/ui/kit.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="kit">
+  <header class="kit-header">
+    <div class="kit-brand">
+      <img src="../icon.png" alt="">
+      <h1 data-kit-text="title">网页媒体嗅探</h1>
+      <span class="kit-muted" data-kit-text="version"></span>
+    </div>
+    <nav class="kit-tabs">
+      <button class="kit-tab active" data-view="sniff">嗅探</button>
+      <button class="kit-tab" data-view="jobs">下载任务 <span class="kit-count kit-hidden" id="job-count"></span></button>
+      <button class="kit-tab" data-view="history">历史</button>
+      <button class="kit-tab" data-view="settings">设置</button>
+    </nav>
+    <div class="kit-header-actions">
+      <button class="kit-btn sm ghost" data-kit="open-dir">打开下载目录</button>
+    </div>
+  </header>
+
+  <main class="kit-main">
+    <!-- 嗅探 -->
+    <section class="kit-view active" id="view-sniff">
+      <div class="kit-card sniffer-browser">
+        <div class="kit-card-body">
+          <div class="sniffer-urlbar">
+            <button class="kit-btn icon" id="btn-back" type="button" title="后退" disabled>‹</button>
+            <button class="kit-btn icon" id="btn-forward" type="button" title="前进" disabled>›</button>
+            <button class="kit-btn icon" id="btn-reload" type="button" title="刷新" disabled>⟳</button>
+            <input class="kit-input" id="url" type="text" spellcheck="false" placeholder="粘贴网址后回车打开，例如 https://example.com/">
+            <button class="kit-btn primary" id="btn-go" type="button">打开</button>
+            <button class="kit-btn ghost" id="btn-focus" type="button" title="把浏览器视图窗口调到最前" disabled>浏览器窗口</button>
+          </div>
+          <div class="sniffer-browser-status">
+            <span class="kit-badge" id="browser-badge">未打开</span>
+            <span class="kit-muted kit-ellipsis" id="browser-title"></span>
+            <span class="kit-spacer"></span>
+            <span class="sniffer-error kit-hidden" id="browser-error"></span>
+          </div>
+          <div class="sniffer-browser-hint kit-muted">
+            浏览器视图在插件自己的窗口里打开（宿主的进程隔离模式不允许插件内嵌 webview，也没有开放 BrowserView）。
+            页面本身、所有 iframe、fetch / xhr、video / audio 发出的请求都会自动出现在下面的列表里。
+          </div>
+        </div>
+      </div>
+
+      <div class="kit-card sniffer-card">
+        <div class="kit-card-header sniffer-tools">
+          <select class="kit-select" id="filter-type" title="按类型筛选">
+            <option value="all">全部类型</option>
+            <option value="mp4">视频</option>
+            <option value="m3u8">M3U8</option>
+            <option value="segment">分段</option>
+            <option value="audio">音频</option>
+            <option value="image">图片</option>
+            <option value="other">其它</option>
+          </select>
+          <select class="kit-select" id="filter-format" title="按具体格式筛选">
+            <option value="all">全部格式</option>
+          </select>
+          <label class="kit-check" title="只显示视频 / 流媒体，不含音频和图片">
+            <input type="checkbox" id="filter-video">只看视频
+          </label>
+          <select class="kit-select" id="sort" title="排序方式">
+            <option value="time">最新发现</option>
+            <option value="size">大小从大到小</option>
+            <option value="type">按类型</option>
+          </select>
+          <span class="kit-spacer"></span>
+          <span class="kit-muted" id="sniff-count">共 0 条</span>
+          <button class="kit-btn sm primary" id="btn-batch" type="button" disabled>批量下载</button>
+          <button class="kit-btn sm" id="btn-export" type="button">导出列表</button>
+          <button class="kit-btn sm ghost" id="btn-clear" type="button">清空</button>
+        </div>
+        <div class="kit-card-body flush">
+          <div class="kit-empty" id="sniff-empty">
+            <div class="kit-empty-icon">📡</div>
+            <div class="kit-empty-title">还没有嗅探到媒体</div>
+            <div>在上面的地址栏打开网页，播放视频或等页面加载，视频、音频、图片、m3u8 / mpd 地址会自动出现在这里。</div>
+          </div>
+          <div class="sniffer-table-wrap kit-hidden" id="sniff-wrap">
+            <table class="sniffer-table">
+              <thead>
+                <tr>
+                  <th class="sniffer-check"><input type="checkbox" id="check-all" title="全选当前筛选结果"></th>
+                  <th class="sniffer-preview">预览</th>
+                  <th>类型</th>
+                  <th>格式</th>
+                  <th class="num">大小</th>
+                  <th>来源页 / 地址</th>
+                  <th>M3U8</th>
+                  <th>加密</th>
+                  <th>重复</th>
+                  <th class="sniffer-actions">操作</th>
+                </tr>
+              </thead>
+              <tbody id="sniff-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 下载任务 -->
+    <section class="kit-view" id="view-jobs">
+      <div class="kit-card">
+        <div class="kit-card-header">
+          <h2>下载任务</h2>
+          <span class="kit-sub">视频 / 音频 / 图片直接下到「下载」目录；直播流会一直录，点「停止录制」保存已录部分；失败自动重试一次</span>
+          <span class="kit-spacer"></span>
+          <button class="kit-btn sm ghost" id="btn-clear-jobs" type="button">清除已完成</button>
+        </div>
+        <div class="kit-card-body flush" id="jobs"></div>
+      </div>
+    </section>
+
+    <!-- 历史 -->
+    <section class="kit-view" id="view-history">
+      <div class="kit-card">
+        <div class="kit-card-header">
+          <h2>历史</h2>
+          <span class="kit-sub">下载完成的任务会记在这里，可以重新打开文件或原链接</span>
+        </div>
+        <div class="kit-card-body flush" id="history"></div>
+      </div>
+    </section>
+
+    <!-- 设置 -->
+    <section class="kit-view" id="view-settings">
+      <div class="kit-stack">
+        <div class="kit-card">
+          <div class="kit-card-header"><h2>下载</h2></div>
+          <div class="kit-card-body kit-form">
+            <div class="kit-field sniffer-span">
+              <label>下载目录</label>
+              <div class="kit-row nowrap">
+                <input class="kit-input kit-grow" data-setting="downloadDir" readonly placeholder="默认使用客户端给插件分配的目录">
+                <button class="kit-btn" type="button" data-pick-dir="downloadDir">选择目录</button>
+                <button class="kit-btn ghost" type="button" data-kit="open-dir">打开目录</button>
+              </div>
+              <div class="kit-hint">实际保存位置：<span data-kit-text="download-dir"></span>；下载时按来源域名自动建子目录。</div>
+            </div>
+            <div class="kit-field sniffer-span">
+              <label>m3u8 / MPD 合并下载</label>
+              <label class="kit-switch">
+                <input type="checkbox" data-setting="mergeStream">
+                <span class="track"></span>
+                <span>用 ffmpeg 把清单合并成一个 MP4</span>
+              </label>
+              <div class="kit-hint">开启后点「下载」直接得到合并好的 mp4；AES-128 加密的 HLS 会自动解密。关闭后只保存清单文件本身。DRM 流需要密钥，插件不做解密。</div>
+            </div>
+          </div>
+        </div>
+        <div class="kit-card">
+          <div class="kit-card-header"><h2>组件</h2><span class="kit-sub">合并 m3u8 / MPD 需要 ffmpeg，从客户端组件市场安装，所有插件共用</span></div>
+          <div class="kit-card-body">
+            <div id="tools"></div>
+          </div>
+        </div>
+        <div class="kit-card">
+          <div class="kit-card-header"><h2>嗅探</h2></div>
+          <div class="kit-card-body kit-form">
+            <div class="kit-field">
+              <label>列表最多保留多少条</label>
+              <input class="kit-input" type="number" data-setting="maxItems" min="100" max="5000" step="100">
+              <div class="kit-hint">图片和分片另有数量限制（图片 300、分段 400），避免图片站刷屏。</div>
+            </div>
+            <div class="kit-field">
+              <label>m3u8 加密检测</label>
+              <label class="kit-switch">
+                <input type="checkbox" data-setting="probeM3u8">
+                <span class="track"></span>
+                <span>自动读取 m3u8 清单，检测 #EXT-X-KEY</span>
+              </label>
+              <div class="kit-hint">清单需要登录或签名读不到时，加密一栏显示「未知」，不影响下载清单本身。</div>
+            </div>
+          </div>
+        </div>
+        <div class="kit-card">
+          <div class="kit-card-header"><h2>说明</h2></div>
+          <div class="kit-card-body sniffer-notes kit-secondary">
+            <p>插件只读取浏览器已经加载过的请求信息（地址、响应头），不会修改网页内容，也不会绕过登录或付费限制。</p>
+            <p>浏览器视图是插件自己的独立窗口：宿主在进程隔离模式下会把 <span class="kit-mono">webviewTag</span> 过滤掉，也没有向插件开放 BrowserView / WebContentsView，所以无法把网页嵌在插件窗口内部。</p>
+            <p>m3u8 / mpd 默认用 ffmpeg 合并成一个 mp4 再保存（需要安装 ffmpeg 组件）；也可以在设置里关掉，只保存清单文件本身。</p>
+            <p>部分网站的视频用 MSE（blob: 地址）播放，页面里拿不到可直接下载的整段地址，只能看到它实际请求的分片。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="../kit/ui/kit.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
